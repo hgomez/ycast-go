@@ -77,6 +77,48 @@ A future improvement would be a `prepare-release` workflow opening a PR that
 bumps all of them from the tag; today the CI-side `sed` makes the manual
 burden limited to `main.go`.
 
+## The Go toolchain ceiling: packaging runners set the limit
+
+The slowest, most constrained builders in the pipeline are the packaging
+jobs, and **they dictate the maximum `go` version the module may declare**:
+
+| Builder | Go toolchain | Constraint |
+|---|---|---|
+| OpenWrt 24.10.8 SDK | Go 1.23.12, `GOTOOLCHAIN=local` | `go` directive ≤ **1.23.0** — the hardest ceiling |
+| OpenWrt 25.12.5 SDK | Go 1.24.13, built from source with go1.22.12 bootstrap | ≤ 1.24.0, plus the bootstrap caveat below |
+| Debian trixie container (`golang-any`) | Go 1.24.x | ≤ 1.24.0, and toolchain auto-download fails in the container (TLS), so the module must not *need* a newer toolchain |
+| CI / binaries / rpm / docker | Go from the `mise.toml` pin (≥ 1.27) | none |
+
+This ceiling applies to **every module in the build, not just ours**: a
+dependency's own `go.mod` directive must also be ≤ 1.23.0 (a dependency
+demanding a newer Go makes `go build` fetch or reject a toolchain at
+package-build time — see the v1.0.1 incident). When updating
+dependencies, check the `go` directive of each new version
+(`go list -m -u all` + `curl https://proxy.golang.org/<mod>/@v/<ver>.mod`)
+and pin to the newest version that respects the ceiling.
+
+Two hard-won details, both encoded in `release.yml`:
+
+- **`slog.DiscardHandler` needs Go 1.24** — the tests use a small no-op
+  `slog.Handler` instead (see `internal/server/server_test.go`);
+- **the OpenWrt SDK is unpacked in `$RUNNER_TEMP`, not in the checkout** —
+  the 25.12.5 SDK builds its Go 1.24.13 from source with a go1.22.12
+  bootstrap; with `GOTOOLCHAIN=auto` (the default) that bootstrap walks up
+  from the SDK build tree, finds this repo's `go.mod` and tries to
+  download the module's declared toolchain, which is unavailable in the
+  build sandbox. Outside the checkout, the module lookup stops at the
+  SDK root. (Also observed there: the `runner` context is *not* valid in
+  a job-level `env:`, which invalidates the whole workflow.)
+- **artifact names must not contain `/`** — the matrix targets are
+  `armsr/armv7` / `armsr/armv8`, so the upload step uses a slash-free
+  `slug` matrix field (`armsr-armv7`); `upload-artifact` rejects the
+  slash only at the very end of the job, after the (long) build.
+
+Raising the ceiling therefore means, in order: a newer OpenWrt 24.10 SDK
+(does not exist — the release is frozen), bumping the Debian container
+beyond `golang-any`, or dropping the affected packaging targets. Until
+then, `go 1.23.0` is the line.
+
 ## Recovery procedures
 
 A release went wrong? Everything is reversible:
