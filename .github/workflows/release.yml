@@ -90,6 +90,14 @@ jobs:
   openwrt:
     name: OpenWrt package (${{ matrix.version }} ${{ matrix.target }})
     runs-on: ubuntu-latest
+    env:
+      # The SDK is unpacked OUTSIDE the repository checkout: the SDK builds
+      # its Go toolchain from source with bootstrap compilers, and any
+      # bootstrap go >= 1.21 walking up from the SDK build tree would find
+      # this repo's go.mod and try to switch toolchains (GOTOOLCHAIN=auto).
+      # Keeping the SDK in the runner temp dir makes the module lookup stop
+      # at the SDK root (no go.mod there).
+      sdk_dir: ${{ runner.temp }}/openwrt-sdk
     strategy:
       fail-fast: false
       matrix:
@@ -113,18 +121,18 @@ jobs:
           curl -sf -o sdk.tar.zst "$base/$sdk"
           echo "$expected  sdk.tar.zst" | sha256sum -c -
           tar --zstd -xf sdk.tar.zst
-          mv openwrt-sdk-* sdk
+          mv openwrt-sdk-* "$sdk_dir"
       - name: Install the package sources in the SDK
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$VERSION/" packaging/openwrt/Makefile
           sed -i "s/^PKG_SOURCE_VERSION:=.*/PKG_SOURCE_VERSION:=$(git rev-parse HEAD)/" packaging/openwrt/Makefile
-          mkdir -p sdk/package/ycast-go/files
-          cp packaging/openwrt/Makefile sdk/package/ycast-go/
-          cp packaging/openwrt/files/* sdk/package/ycast-go/files/
+          mkdir -p "$sdk_dir/package/ycast-go/files"
+          cp packaging/openwrt/Makefile "$sdk_dir/package/ycast-go/"
+          cp packaging/openwrt/files/* "$sdk_dir/package/ycast-go/files/"
       - name: Build the package
         run: |
-          cd sdk
+          cd "$sdk_dir"
           ./scripts/feeds update packages
           ./scripts/feeds install golang
           echo 'CONFIG_PACKAGE_ycast-go=m' >> .config
@@ -133,7 +141,7 @@ jobs:
       - name: Collect the package
         run: |
           mkdir -p dist
-          find sdk/bin/packages -name 'ycast-go*' -exec mv {} dist/ \;
+          find "$sdk_dir/bin/packages" -name 'ycast-go*' -exec mv {} dist/ \;
           ls -la dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (node24)
         with:
