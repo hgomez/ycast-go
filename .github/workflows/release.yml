@@ -90,14 +90,6 @@ jobs:
   openwrt:
     name: OpenWrt package (${{ matrix.version }} ${{ matrix.target }})
     runs-on: ubuntu-latest
-    env:
-      # The SDK is unpacked OUTSIDE the repository checkout: the SDK builds
-      # its Go toolchain from source with bootstrap compilers, and any
-      # bootstrap go >= 1.21 walking up from the SDK build tree would find
-      # this repo's go.mod and try to switch toolchains (GOTOOLCHAIN=auto).
-      # Keeping the SDK in the runner temp dir makes the module lookup stop
-      # at the SDK root (no go.mod there).
-      sdk_dir: ${{ runner.temp }}/openwrt-sdk
     strategy:
       fail-fast: false
       matrix:
@@ -118,13 +110,21 @@ jobs:
           echo "SDK: $base/$sdk"
           expected=$(curl -sf "$base/sha256sums" | awk -v f="*$sdk" '$2 == f {print $1}')
           [ -n "$expected" ] || { echo "no sha256 found for $sdk"; exit 1; }
+          # Unpack OUTSIDE the repository checkout: the SDK builds its Go
+          # toolchain from source and any bootstrap go >= 1.21 walking up
+          # from the SDK build tree would find this repo's go.mod and try
+          # to switch toolchains (GOTOOLCHAIN=auto). RUNNER_TEMP keeps the
+          # module lookup stopping at the SDK root (no go.mod there).
+          sdk_dir="$RUNNER_TEMP/openwrt-sdk"
           curl -sf -o sdk.tar.zst "$base/$sdk"
           echo "$expected  sdk.tar.zst" | sha256sum -c -
           tar --zstd -xf sdk.tar.zst
+          rm -rf "$sdk_dir"
           mv openwrt-sdk-* "$sdk_dir"
       - name: Install the package sources in the SDK
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          sdk_dir="$RUNNER_TEMP/openwrt-sdk"
           sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$VERSION/" packaging/openwrt/Makefile
           sed -i "s/^PKG_SOURCE_VERSION:=.*/PKG_SOURCE_VERSION:=$(git rev-parse HEAD)/" packaging/openwrt/Makefile
           mkdir -p "$sdk_dir/package/ycast-go/files"
@@ -132,7 +132,7 @@ jobs:
           cp packaging/openwrt/files/* "$sdk_dir/package/ycast-go/files/"
       - name: Build the package
         run: |
-          cd "$sdk_dir"
+          cd "$RUNNER_TEMP/openwrt-sdk"
           ./scripts/feeds update packages
           ./scripts/feeds install golang
           echo 'CONFIG_PACKAGE_ycast-go=m' >> .config
@@ -141,7 +141,7 @@ jobs:
       - name: Collect the package
         run: |
           mkdir -p dist
-          find "$sdk_dir/bin/packages" -name 'ycast-go*' -exec mv {} dist/ \;
+          find "$RUNNER_TEMP/openwrt-sdk/bin/packages" -name 'ycast-go*' -exec mv {} dist/ \;
           ls -la dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (node24)
         with:
