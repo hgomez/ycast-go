@@ -94,10 +94,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { version: "24.10.8", target: "armsr/armv8", ext: ipk }
-          - { version: "24.10.8", target: "armsr/armv7", ext: ipk }
-          - { version: "25.12.5", target: "armsr/armv8", ext: apk }
-          - { version: "25.12.5", target: "armsr/armv7", ext: apk }
+          # slug: matrix.target without the '/' (invalid in artifact names).
+          - { version: "24.10.8", target: "armsr/armv8", slug: "armsr-armv8", ext: ipk }
+          - { version: "24.10.8", target: "armsr/armv7", slug: "armsr-armv7", ext: ipk }
+          - { version: "25.12.5", target: "armsr/armv8", slug: "armsr-armv8", ext: apk }
+          - { version: "25.12.5", target: "armsr/armv7", slug: "armsr-armv7", ext: apk }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
         with:
@@ -136,7 +137,7 @@ jobs:
           ls -la dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (node24)
         with:
-          name: openwrt-${{ matrix.version }}-${{ matrix.ext }}-${{ matrix.target }}
+          name: openwrt-${{ matrix.version }}-${{ matrix.ext }}-${{ matrix.slug }}
           path: dist/*
           if-no-files-found: error
 
