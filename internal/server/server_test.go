@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"image"
@@ -26,8 +27,19 @@ import (
 
 // ------------------------------------------------------------------ helpers
 
+// discardLogger returns a logger that swallows everything. A hand-rolled
+// no-op handler instead of slog.DiscardHandler: the latter needs go >= 1.24
+// while the module (and the OpenWrt 24.10 packaging toolchain) stays at
+// go 1.23.
+type discardHandler struct{}
+
+func (discardHandler) Enabled(context.Context, slog.Level) bool  { return false }
+func (discardHandler) Handle(context.Context, slog.Record) error { return nil }
+func (h discardHandler) WithAttrs([]slog.Attr) slog.Handler      { return h }
+func (h discardHandler) WithGroup(string) slog.Handler           { return h }
+
 func discardLogger() *slog.Logger {
-	return slog.New(slog.DiscardHandler)
+	return slog.New(discardHandler{})
 }
 
 func get(t *testing.T, h http.Handler, host, uri string) (status int, hdr http.Header, body string) {
