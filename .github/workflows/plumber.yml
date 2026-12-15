@@ -29,9 +29,9 @@ jobs:
       # in .plumber.yaml): SHA-pinned to the release matching the mise.toml
       # pin, and the binary it installs is verified against checksums.txt
       # and its SLSA build-provenance attestation.
-      - uses: getplumber/plumber@a8e7aed044e37c1ec5c7e30b2bcb2bf9a4746fc3 # v0.7.24
+      - uses: getplumber/plumber@5af465042dd0f62daaecc670b7cae4c32100179e # v0.7.38
         with:
-          version: v0.7.24 # follows the mise.toml pin
+          version: v0.7.38 # follows the mise.toml pin
           # Gate at 90 points: a PR whose Plumber Score drops below 90 fails
           # the job (required status check on main, docs/DECISIONS.md D-006).
           # The repo currently scores 100/100 — a PR that degrades it to
