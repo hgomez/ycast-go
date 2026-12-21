@@ -1,6 +1,6 @@
 [tools]
 go = "1.27.5"
-"github:getplumber/plumber" = "0.7.38"
+"github:getplumber/plumber" = "0.7.39"
 golangci-lint = "2.16.0"
 
 # Keep the plumber pin current: mise run update-plumber (manual; the pin is
